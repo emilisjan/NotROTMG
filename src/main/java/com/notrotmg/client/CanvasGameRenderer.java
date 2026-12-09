@@ -1,6 +1,7 @@
 package com.notrotmg.client;
 
 import com.notrotmg.domain.Position;
+import com.notrotmg.domain.PlayerLifeStatus;
 import com.notrotmg.protocol.servertoclient.GameSnapshot;
 import com.notrotmg.protocol.servertoclient.EnemySnapshot;
 import com.notrotmg.protocol.servertoclient.PlayerSnapshot;
@@ -8,6 +9,9 @@ import com.notrotmg.protocol.servertoclient.ProjectileSnapshot;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.TextAlignment;
 
 import java.util.Objects;
 
@@ -50,7 +54,38 @@ public final class CanvasGameRenderer {
             drawPlayer(graphics, player, (int) canvas.getHeight());
         }
         graphics.restore();
-        drawAimTarget(graphics);
+        PlayerSnapshot localPlayer = snapshot.players().stream()
+                .filter(player -> Objects.equals(player.id(), snapshot.followedPlayerId()))
+                .findFirst().orElse(null);
+        if (localPlayer != null && localPlayer.currentHealth() == 0) {
+            drawDeathStatus(graphics, localPlayer);
+        } else {
+            drawAimTarget(graphics);
+        }
+    }
+
+    private void drawDeathStatus(GraphicsContext graphics, PlayerSnapshot player) {
+        boolean waiting = player.lifeStatus() == PlayerLifeStatus.WAITING_FOR_RESPAWN;
+        double centerX = canvas.getWidth() / 2;
+        double centerY = canvas.getHeight() / 2;
+        graphics.save();
+        graphics.setFill(Color.color(0, 0, 0, 0.6));
+        graphics.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
+        graphics.setTextAlign(TextAlignment.CENTER);
+        graphics.setFill(Color.web("#efb4a4"));
+        graphics.setFont(Font.font("System", FontWeight.BOLD, 32));
+        graphics.fillText("You died", centerX, centerY - 30);
+        graphics.setFill(Color.WHITE);
+        graphics.setFont(Font.font("System", FontWeight.BOLD, 23));
+        String message = waiting
+                ? "Respawning in " + (int) Math.ceil(player.respawnSecondsRemaining()) + " s"
+                : "No survivors. Respawn unavailable.";
+        graphics.fillText(message, centerX, centerY + 10);
+        graphics.setFont(Font.font("System", 14));
+        graphics.setFill(Color.web("#c7c1b6"));
+        graphics.fillText(waiting ? "A teammate must stay alive for you to return."
+                : "This run has ended for you.", centerX, centerY + 42);
+        graphics.restore();
     }
 
     public double worldX(double screenX) {
@@ -193,6 +228,13 @@ public final class CanvasGameRenderer {
         double x = player.x();
         double y = player.y();
 
+        graphics.save();
+        if (player.lifeStatus() == PlayerLifeStatus.RESPAWN_PROTECTION) {
+            drawRespawnShield(graphics, player);
+        }
+        if (player.currentHealth() == 0) {
+            graphics.setGlobalAlpha(0.35);
+        }
         graphics.setFill(Color.color(0, 0, 0, 0.28));
         graphics.fillOval(x + 3 * scale, y + 12 * scale, 11 * scale, 4 * scale);
         graphics.setImageSmoothing(false);
@@ -203,6 +245,7 @@ public final class CanvasGameRenderer {
                 player.size(),
                 player.size()
         );
+        graphics.restore();
 
         drawHealthBar(
                 graphics,
@@ -214,6 +257,24 @@ public final class CanvasGameRenderer {
                 canvasHeight,
                 cameraY
         );
+    }
+
+    private void drawRespawnShield(GraphicsContext graphics, PlayerSnapshot player) {
+        double margin = 8;
+        double diameter = player.size() + margin * 2;
+        double centerX = player.x() + player.size() / 2.0;
+        graphics.save();
+        graphics.setFill(Color.color(0.35, 0.85, 1, 0.18));
+        graphics.fillOval(player.x() - margin, player.y() - margin, diameter, diameter);
+        graphics.setStroke(Color.web("#8be6ff"));
+        graphics.setLineWidth(2.5);
+        graphics.strokeOval(player.x() - margin, player.y() - margin, diameter, diameter);
+        graphics.setTextAlign(TextAlignment.CENTER);
+        graphics.setFont(Font.font("System", FontWeight.BOLD, 12));
+        graphics.setFill(Color.web("#c7f5ff"));
+        int seconds = (int) Math.ceil(player.protectionSecondsRemaining());
+        graphics.fillText("Shield " + seconds + "s", centerX, Math.max(cameraY + 14, player.y() - 13));
+        graphics.restore();
     }
 
     private void drawHealthBar(

@@ -11,6 +11,7 @@ import com.notrotmg.protocol.clienttoserver.DropItemCommand;
 import com.notrotmg.protocol.clienttoserver.EquipItemCommand;
 import com.notrotmg.protocol.clienttoserver.JoinGameCommand;
 import com.notrotmg.protocol.clienttoserver.PlayerInput;
+import com.notrotmg.protocol.clienttoserver.SetGodModeCommand;
 import com.notrotmg.protocol.clienttoserver.SpawnEnemyRequest;
 import com.notrotmg.protocol.clienttoserver.UnequipItemCommand;
 import com.notrotmg.protocol.clienttoserver.UndoCommand;
@@ -83,6 +84,10 @@ public final class GameServer implements AutoCloseable {
                 })
                 .register(AttackInput.class, (playerId, input) -> {
                     world.acceptAttackInput(playerId, input);
+                    return Optional.empty();
+                })
+                .register(SetGodModeCommand.class, (playerId, command) -> {
+                    world.setGodMode(playerId, command.enabled());
                     return Optional.empty();
                 })
                 .register(EquipItemCommand.class, (playerId, command) -> {

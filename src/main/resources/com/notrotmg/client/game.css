@@ -15,6 +15,17 @@
     -fx-text-fill: #bdb4a5;
 }
 
+.god-mode-button {
+    -fx-background-color: #514a43;
+    -fx-text-fill: #eee4cf;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.god-mode-button:active {
+    -fx-background-color: #3f704d;
+}
+
 .class-menu {
     -fx-background-color: #171615;
 }

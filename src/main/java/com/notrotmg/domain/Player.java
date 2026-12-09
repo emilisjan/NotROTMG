@@ -17,9 +17,11 @@ public final class Player extends Entity implements Movable {
     private final int spawnSlot;
     private final CharacterClass characterClass;
     private final Inventory inventory = new Inventory();
+    private PlayerState state;
     private Vector2 movementDirection = Vector2.ZERO;
     private Position attackTarget;
     private boolean firing;
+    private boolean godMode;
     private double remainingAttackCooldown;
     private int level = 1;
     private long experience;
@@ -28,6 +30,7 @@ public final class Player extends Entity implements Movable {
         super(id, position, GameRules.PLAYER_SIZE, characterClass.baseStats());
         this.spawnSlot = spawnSlot;
         this.characterClass = Objects.requireNonNull(characterClass);
+        this.state = new AliveState(this);
     }
 
     public void movementDirection(Vector2 direction) {
@@ -40,11 +43,13 @@ public final class Player extends Entity implements Movable {
     }
 
     public List<Projectile> updateAttack(double deltaSeconds) {
-        if (deltaSeconds < 0) {
-            throw new IllegalArgumentException("Delta time cannot be negative");
-        }
+        validateDelta(deltaSeconds);
+        return state.attack(deltaSeconds);
+    }
+
+    List<Projectile> attackAlive(double deltaSeconds) {
         remainingAttackCooldown = Math.max(0, remainingAttackCooldown - deltaSeconds);
-        if (!isAlive() || !firing || attackTarget == null || remainingAttackCooldown > 0) {
+        if (!firing || attackTarget == null || remainingAttackCooldown > 0) {
             return List.of();
         }
 
@@ -69,11 +74,77 @@ public final class Player extends Entity implements Movable {
 
     @Override
     public void move(double deltaSeconds, WorldBounds bounds) {
-        if (!isAlive()) {
-            return;
-        }
+        validateDelta(deltaSeconds);
+        state.move(deltaSeconds, Objects.requireNonNull(bounds));
+    }
+
+    void moveAlive(double deltaSeconds, WorldBounds bounds) {
         double distance = stats().speed() * deltaSeconds;
         position(bounds.clamp(position().translated(movementDirection, distance), size()));
+    }
+
+    @Override
+    public void takeDamage(double damage) {
+        if (!Double.isFinite(damage) || damage < 0) {
+            throw new IllegalArgumentException("Damage must be finite and non-negative");
+        }
+        state.takeDamage(damage);
+    }
+
+    void applyDamage(double damage) {
+        super.takeDamage(damage);
+    }
+
+    public boolean godMode() {
+        return godMode;
+    }
+
+    /** Debug protection only: toggling it does not restore health or change life state. */
+    public void godMode(boolean enabled) {
+        godMode = enabled;
+    }
+
+    public void updateLife(double deltaSeconds, boolean hasLivingTeammate) {
+        validateDelta(deltaSeconds);
+        state.updateLife(deltaSeconds, hasLivingTeammate);
+    }
+
+    public void changeState(PlayerState next) {
+        Objects.requireNonNull(next);
+        if (next.player != this) {
+            throw new IllegalArgumentException("State belongs to a different player");
+        }
+        this.state = next;
+    }
+
+    public PlayerLifeStatus lifeStatus() {
+        return state.status();
+    }
+
+    public double respawnSecondsRemaining() {
+        return state.respawnSecondsRemaining();
+    }
+
+    public double protectionSecondsRemaining() {
+        return state.protectionSecondsRemaining();
+    }
+
+    void stopActions() {
+        movementDirection = Vector2.ZERO;
+        attackTarget = null;
+        firing = false;
+    }
+
+    void restoreForRespawn() {
+        restoreFullHealth();
+        remainingAttackCooldown = 0;
+        stopActions();
+    }
+
+    private static void validateDelta(double deltaSeconds) {
+        if (!Double.isFinite(deltaSeconds) || deltaSeconds < 0) {
+            throw new IllegalArgumentException("Delta time must be finite and non-negative");
+        }
     }
 
     public int spawnSlot() {

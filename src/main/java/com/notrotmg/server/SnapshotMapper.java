@@ -75,7 +75,11 @@ public final class SnapshotMapper {
                 player.level(),
                 player.currentHealth(),
                 player.stats().maxHealth(),
-                player.characterClass()
+                player.characterClass(),
+                player.lifeStatus(),
+                player.respawnSecondsRemaining(),
+                player.protectionSecondsRemaining(),
+                player.godMode()
         );
     }
 

@@ -4,14 +4,18 @@ import com.notrotmg.domain.CharacterClass;
 import com.notrotmg.domain.GameRules;
 import com.notrotmg.domain.Position;
 import com.notrotmg.protocol.GameProtocol;
+import com.notrotmg.protocol.servertoclient.GameSnapshot;
+import com.notrotmg.protocol.servertoclient.ServerMessage;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -27,6 +31,8 @@ import java.util.function.Consumer;
 public final class GameClientApplication extends Application implements GameClientListener {
     private final Canvas canvas = new Canvas(GameRules.VIEWPORT_WIDTH, GameRules.VIEWPORT_HEIGHT);
     private final Label statusLabel = new Label("Disconnected");
+    private final Button godModeButton = new Button("God mode: OFF");
+    private boolean godModeEnabled;
     private GameSessionFacade session;
 
     @Override
@@ -39,16 +45,25 @@ public final class GameClientApplication extends Application implements GameClie
         );
         instructions.getStyleClass().add("instructions-label");
 
+        godModeButton.setDisable(true);
+        godModeButton.setFocusTraversable(false);
+        godModeButton.setMinWidth(130);
+        godModeButton.getStyleClass().add("god-mode-button");
+        godModeButton.setTooltip(new Tooltip("Debug: protect this player from damage."));
+        godModeButton.setOnAction(event -> session.setGodMode(!godModeEnabled));
+        HBox toolbar = new HBox(16, instructions, godModeButton);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+
         StackPane gameFrame = new StackPane(canvas);
         gameFrame.setPadding(new Insets(3));
         gameFrame.getStyleClass().add("game-frame");
 
         BorderPane root = new BorderPane(gameFrame);
         root.getStyleClass().add("game-root");
-        root.setTop(instructions);
+        root.setTop(toolbar);
         root.setRight(session.inventoryView());
         root.setBottom(statusLabel);
-        BorderPane.setMargin(instructions, new Insets(8));
+        BorderPane.setMargin(toolbar, new Insets(8));
         BorderPane.setMargin(statusLabel, new Insets(8));
         BorderPane.setMargin(session.inventoryView(), new Insets(0, 0, 0, 8));
         statusLabel.getStyleClass().add("status-label");
@@ -127,8 +142,26 @@ public final class GameClientApplication extends Application implements GameClie
     }
 
     @Override
+    public void onMessage(ServerMessage message) {
+        if (message instanceof GameSnapshot snapshot) {
+            // The facade routes snapshots on the JavaFX thread; display the server's value.
+            snapshot.players().stream()
+                    .filter(player -> Objects.equals(player.id(), snapshot.followedPlayerId()))
+                    .findFirst().ifPresentOrElse(player -> {
+                        godModeEnabled = player.godMode();
+                        godModeButton.setText("God mode: " + (godModeEnabled ? "ON" : "OFF"));
+                        godModeButton.pseudoClassStateChanged(PseudoClass.getPseudoClass("active"), godModeEnabled);
+                        godModeButton.setDisable(player.currentHealth() == 0);
+                    }, () -> godModeButton.setDisable(true));
+        }
+    }
+
+    @Override
     public void onDisconnected(int statusCode, String reason) {
-        Platform.runLater(() -> statusLabel.setText("Disconnected (" + statusCode + ")"));
+        Platform.runLater(() -> {
+            statusLabel.setText("Disconnected (" + statusCode + ")");
+            godModeButton.setDisable(true);
+        });
     }
 
     @Override

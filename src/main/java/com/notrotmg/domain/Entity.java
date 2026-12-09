@@ -60,6 +60,10 @@ public abstract class Entity {
         return currentHealth > 0;
     }
 
+    protected void restoreFullHealth() {
+        currentHealth = stats.maxHealth();
+    }
+
     public void takeDamage(double damage) {
         if (!Double.isFinite(damage) || damage < 0) {
             throw new IllegalArgumentException("Damage must be finite and non-negative");

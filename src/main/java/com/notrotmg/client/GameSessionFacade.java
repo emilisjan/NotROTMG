@@ -11,13 +11,13 @@ import com.notrotmg.protocol.clienttoserver.DropItemCommand;
 import com.notrotmg.protocol.clienttoserver.EquipItemCommand;
 import com.notrotmg.protocol.clienttoserver.JoinGameCommand;
 import com.notrotmg.protocol.clienttoserver.PlayerInput;
+import com.notrotmg.protocol.clienttoserver.SetGodModeCommand;
 import com.notrotmg.protocol.clienttoserver.SpawnEnemyRequest;
 import com.notrotmg.protocol.clienttoserver.UnequipItemCommand;
 import com.notrotmg.protocol.clienttoserver.UndoCommand;
 import com.notrotmg.protocol.servertoclient.GameSnapshot;
 import com.notrotmg.protocol.servertoclient.ServerMessage;
 import com.notrotmg.protocol.servertoclient.Snapshot;
-import javafx.application.Platform;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
@@ -57,6 +57,7 @@ public final class GameSessionFacade {
     private AnimationTimer controlsTimer;
     private Stage controlsStage;
     private ChangeListener<Boolean> focusChanged;
+    private boolean playerCanAct;
 
     public GameSessionFacade(Canvas canvas, URI serverUri) {
         this.canvas = Objects.requireNonNull(canvas);
@@ -167,6 +168,10 @@ public final class GameSessionFacade {
         send(new UndoCommand());
     }
 
+    public void setGodMode(boolean enabled) {
+        send(new SetGodModeCommand(enabled));
+    }
+
     private void send(ClientCommand command) {
         gameClient.send(command);
     }
@@ -188,8 +193,10 @@ public final class GameSessionFacade {
             public void handle(long now) {
                 if (stage.isFocused()) {
                     controls.update();
-                    controls.move();
-                    controls.shoot();
+                    if (playerCanAct) {
+                        controls.move();
+                        controls.shoot();
+                    }
                 }
             }
         };
@@ -208,12 +215,28 @@ public final class GameSessionFacade {
             @Override
             public void onMessage(ServerMessage message) {
                 if (message instanceof Snapshot) {
-                    Platform.runLater(() -> messageHandler.handle(message));
+                    Platform.runLater(() -> {
+                        if (message instanceof GameSnapshot snapshot) {
+                            boolean alive = snapshot.players().stream().anyMatch(player ->
+                                    Objects.equals(player.id(), snapshot.followedPlayerId())
+                                            && player.currentHealth() > 0);
+                            if (alive != playerCanAct) {
+                                controls.stop();
+                                playerCanAct = alive;
+                            }
+                        }
+                        messageHandler.handle(message);
+                        statusListener.onMessage(message);
+                    });
                 }
             }
 
             @Override
             public void onDisconnected(int statusCode, String reason) {
+                Platform.runLater(() -> {
+                    controls.stop();
+                    playerCanAct = false;
+                });
                 statusListener.onDisconnected(statusCode, reason);
             }
 

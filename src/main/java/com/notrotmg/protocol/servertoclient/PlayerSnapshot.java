@@ -1,6 +1,7 @@
 package com.notrotmg.protocol.servertoclient;
 
 import com.notrotmg.domain.CharacterClass;
+import com.notrotmg.domain.PlayerLifeStatus;
 
 /** Immutable network representation of one player. */
 public record PlayerSnapshot(
@@ -11,6 +12,10 @@ public record PlayerSnapshot(
         int level,
         int currentHealth,
         int maxHealth,
-        CharacterClass characterClass
+        CharacterClass characterClass,
+        PlayerLifeStatus lifeStatus,
+        double respawnSecondsRemaining,
+        double protectionSecondsRemaining,
+        boolean godMode
 ) {
 }

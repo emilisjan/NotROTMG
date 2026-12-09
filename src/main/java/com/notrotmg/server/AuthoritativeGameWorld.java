@@ -110,6 +110,7 @@ public final class AuthoritativeGameWorld {
 
     public synchronized GameSnapshot removePlayer(String playerId) {
         players.remove(playerId);
+        updatePlayerLifeStates(0);
         return snapshot();
     }
 
@@ -129,6 +130,10 @@ public final class AuthoritativeGameWorld {
 
     public synchronized void equipItem(String playerId, int inventorySlot) {
         requirePlayer(playerId).equipFromInventorySlot(inventorySlot);
+    }
+
+    public synchronized void setGodMode(String playerId, boolean enabled) {
+        requirePlayer(playerId).godMode(enabled);
     }
 
     public synchronized boolean unequipItem(String playerId, EquipmentSlot equipmentSlot) {
@@ -179,12 +184,22 @@ public final class AuthoritativeGameWorld {
             }
         }
         enemies.values().removeIf(enemy -> !enemy.isAlive());
+        updatePlayerLifeStates(GameRules.FIXED_DELTA_SECONDS);
 
         enemySpawner.tick(GameRules.FIXED_DELTA_SECONDS, players.values(), enemies.values(),
                         bounds, projectileDefinitions)
                 .ifPresent(this::spawn);
 
         return snapshot();
+    }
+
+    private void updatePlayerLifeStates(double deltaSeconds) {
+        // Freeze the count before any respawns: order in the players map cannot affect a team wipe.
+        long livingCount = players.values().stream().filter(Player::isAlive).count();
+        for (Player player : players.values()) {
+            boolean hasLivingTeammate = livingCount > (player.isAlive() ? 1 : 0);
+            player.updateLife(deltaSeconds, hasLivingTeammate);
+        }
     }
 
     public synchronized boolean spawn(Enemy enemy) {
