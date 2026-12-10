@@ -60,7 +60,7 @@ public final class AuthoritativeGameWorld {
     private final SnapshotMapper snapshotMapper;
     private final CommandInvoker commandInvoker = new CommandInvoker();
     private final ProjectileDefinitionFactory projectileDefinitions = new ProjectileDefinitionFactory();
-    private final EnemySpawner enemySpawner = new EnemySpawner();
+    private final EnemySpawner enemySpawner;
     private final GameLogger logger = GameLogger.getInstance();
     private long nextDebugSpawnId = 1;
 
@@ -69,15 +69,12 @@ public final class AuthoritativeGameWorld {
     }
 
     public AuthoritativeGameWorld(SnapshotMapper snapshotMapper) {
+        this(snapshotMapper, new EnemySpawner());
+    }
+
+    AuthoritativeGameWorld(SnapshotMapper snapshotMapper, EnemySpawner enemySpawner) {
         this.snapshotMapper = Objects.requireNonNull(snapshotMapper);
-        commandInvoker.execute(new SpawnEnemyCommand(
-                this,
-                EnemyFactory.create(EnemyType.REGULAR, "slime-1", new Position(220, 170), projectileDefinitions)
-        ));
-        commandInvoker.execute(new SpawnEnemyCommand(
-                this,
-                EnemyFactory.create(EnemyType.BOSS, "boss-1", new Position(400, 260), projectileDefinitions)
-        ));
+        this.enemySpawner = Objects.requireNonNull(enemySpawner);
     }
 
     public synchronized GameSnapshot addPlayer(String playerId, CharacterClass characterClass) {
@@ -161,6 +158,7 @@ public final class AuthoritativeGameWorld {
                 addAttack(enemy.update(target.center(), GameRules.FIXED_DELTA_SECONDS, bounds));
             }
         }
+        separateEnemies();
 
         Iterator<Projectile> iterator = projectiles.values().iterator();
         while (iterator.hasNext()) {
@@ -183,14 +181,47 @@ public final class AuthoritativeGameWorld {
                 iterator.remove();
             }
         }
-        enemies.values().removeIf(enemy -> !enemy.isAlive());
+        enemies.values().removeIf(enemy -> {
+            if (enemy.isAlive()) {
+                return false;
+            }
+            if (enemy.type() == EnemyType.BOSS) {
+                enemySpawner.bossDefeated();
+            }
+            return true;
+        });
         updatePlayerLifeStates(GameRules.FIXED_DELTA_SECONDS);
 
         enemySpawner.tick(GameRules.FIXED_DELTA_SECONDS, players.values(), enemies.values(),
                         bounds, projectileDefinitions)
-                .ifPresent(this::spawn);
+                .forEach(this::spawn);
 
         return snapshot();
+    }
+
+    private void separateEnemies() {
+        List<Enemy> living = enemies.values().stream().filter(Enemy::isAlive).toList();
+        for (int pass = 0; pass < 6; pass++) {
+            for (int first = 0; first < living.size(); first++) {
+                for (int second = first + 1; second < living.size(); second++) {
+                    Enemy a = living.get(first);
+                    Enemy b = living.get(second);
+                    double dx = b.center().x() - a.center().x();
+                    double dy = b.center().y() - a.center().y();
+                    double spacing = (a.size() + b.size()) / 2 + 4;
+                    double overlapX = spacing - Math.abs(dx);
+                    double overlapY = spacing - Math.abs(dy);
+                    if (overlapX <= 0 || overlapY <= 0) {
+                        continue;
+                    }
+                    Vector2 direction = overlapX < overlapY
+                            ? new Vector2(dx < 0 ? -1 : 1, 0) : new Vector2(0, dy < 0 ? -1 : 1);
+                    double overlap = Math.min(overlapX, overlapY);
+                    a.setPosition(bounds.clamp(a.position().translated(direction, -overlap / 2), a.size()));
+                    b.setPosition(bounds.clamp(b.position().translated(direction, overlap / 2), b.size()));
+                }
+            }
+        }
     }
 
     private void updatePlayerLifeStates(double deltaSeconds) {
@@ -205,6 +236,10 @@ public final class AuthoritativeGameWorld {
     public synchronized boolean spawn(Enemy enemy) {
         Objects.requireNonNull(enemy);
         if (enemies.containsKey(enemy.id())) {
+            return false;
+        }
+        if (enemy.type() == EnemyType.BOSS && enemies.values().stream()
+                .anyMatch(existing -> existing.isAlive() && existing.type() == EnemyType.BOSS)) {
             return false;
         }
         enemies.put(enemy.id(), enemy);
