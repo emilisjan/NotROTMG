@@ -39,6 +39,7 @@ import com.notrotmg.protocol.servertoclient.InventorySnapshot;
 /** Application service that owns and updates all authoritative domain entities. */
 public final class AuthoritativeGameWorld {
     private static final int STARTING_WEAPON_INVENTORY_SLOT = 0;
+    private static final int STARTING_ABILITY_INVENTORY_SLOT = 2;
     private static final int[][] SPAWN_POSITIONS = {
             {64, 64},
             {GameRules.WORLD_WIDTH - GameRules.PLAYER_SIZE - 64, 64},
@@ -89,6 +90,7 @@ public final class AuthoritativeGameWorld {
                     characterClass
             );
             addStartingItems(player);
+            player.updateTimeReversal(0);
             players.put(playerId, player);
         }
         return snapshot();
@@ -131,6 +133,10 @@ public final class AuthoritativeGameWorld {
 
     public synchronized void setGodMode(String playerId, boolean enabled) {
         requirePlayer(playerId).godMode(enabled);
+    }
+
+    public synchronized boolean castTimeReversal(String playerId) {
+        return requirePlayer(playerId).castTimeReversal();
     }
 
     public synchronized boolean unequipItem(String playerId, EquipmentSlot equipmentSlot) {
@@ -191,6 +197,7 @@ public final class AuthoritativeGameWorld {
             return true;
         });
         updatePlayerLifeStates(GameRules.FIXED_DELTA_SECONDS);
+        players.values().forEach(player -> player.updateTimeReversal(GameRules.FIXED_DELTA_SECONDS));
 
         enemySpawner.tick(GameRules.FIXED_DELTA_SECONDS, players.values(), enemies.values(),
                         bounds, projectileDefinitions)
@@ -346,6 +353,9 @@ public final class AuthoritativeGameWorld {
         player.addItem(itemFactory.createAbility());
         player.addItem(itemFactory.createRing());
         player.equipFromInventorySlot(STARTING_WEAPON_INVENTORY_SLOT);
+        if (player.characterClass() == CharacterClass.WIZARD) {
+            player.equipFromInventorySlot(STARTING_ABILITY_INVENTORY_SLOT);
+        }
     }
 
     private CharacterItemFactory itemFactoryFor(CharacterClass characterClass) {

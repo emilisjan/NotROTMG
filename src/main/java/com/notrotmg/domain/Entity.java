@@ -64,6 +64,13 @@ public abstract class Entity {
         currentHealth = stats.maxHealth();
     }
 
+    protected void restoreHealth(int health) {
+        if (health < 0 || health > stats.maxHealth()) {
+            throw new IllegalArgumentException("Health must be within this entity's health range");
+        }
+        currentHealth = health;
+    }
+
     public void takeDamage(double damage) {
         if (!Double.isFinite(damage) || damage < 0) {
             throw new IllegalArgumentException("Damage must be finite and non-negative");

@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
         @JsonSubTypes.Type(value = DropItemCommand.class, name = "drop-item"),
         @JsonSubTypes.Type(value = SpawnEnemyRequest.class, name = "spawn-enemy"),
         @JsonSubTypes.Type(value = SetGodModeCommand.class, name = "set-god-mode"),
+        @JsonSubTypes.Type(value = CastTimeReversalCommand.class, name = "cast-time-reversal"),
         @JsonSubTypes.Type(value = UndoCommand.class, name = "undo")
 })
 public interface ClientCommand {

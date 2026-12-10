@@ -4,6 +4,7 @@ import com.notrotmg.domain.item.Equipment;
 import com.notrotmg.domain.item.EquipmentSlot;
 import com.notrotmg.domain.item.Inventory;
 import com.notrotmg.domain.item.Item;
+import com.notrotmg.domain.item.Spell;
 import com.notrotmg.domain.item.Weapon;
 import com.notrotmg.domain.projectile.AttackContext;
 import com.notrotmg.domain.projectile.Projectile;
@@ -18,6 +19,7 @@ public final class Player extends Entity implements Movable {
     private final CharacterClass characterClass;
     private final Inventory inventory = new Inventory();
     private PlayerState state;
+    private final TimeReversal timeReversal;
     private Vector2 movementDirection = Vector2.ZERO;
     private Position attackTarget;
     private boolean firing;
@@ -25,12 +27,14 @@ public final class Player extends Entity implements Movable {
     private double remainingAttackCooldown;
     private int level = 1;
     private long experience;
+    private long lifeGeneration;
 
     public Player(String id, int spawnSlot, Position position, CharacterClass characterClass) {
         super(id, position, GameRules.PLAYER_SIZE, characterClass.baseStats());
         this.spawnSlot = spawnSlot;
         this.characterClass = Objects.requireNonNull(characterClass);
         this.state = new AliveState(this);
+        this.timeReversal = characterClass == CharacterClass.WIZARD ? new TimeReversal(this) : null;
     }
 
     public void movementDirection(Vector2 direction) {
@@ -136,9 +140,72 @@ public final class Player extends Entity implements Movable {
     }
 
     void restoreForRespawn() {
+        lifeGeneration++;
         restoreFullHealth();
         remainingAttackCooldown = 0;
         stopActions();
+    }
+
+    public void updateTimeReversal(double deltaSeconds) {
+        validateDelta(deltaSeconds);
+        if (timeReversal != null) {
+            timeReversal.update(deltaSeconds);
+        }
+    }
+
+    public boolean castTimeReversal() {
+        return timeReversal != null && timeReversal.cast();
+    }
+
+    public boolean timeReversalEquipped() {
+        return characterClass == CharacterClass.WIZARD && inventory.equippedAbility()
+                .map(spell -> spell.effect() == Spell.Effect.TIME_REVERSAL).orElse(false);
+    }
+
+    public double timeReversalReadyInSeconds() {
+        return timeReversal == null ? 0 : timeReversal.readyInSeconds();
+    }
+
+    public long timeReversalSequence() {
+        return timeReversal == null ? 0 : timeReversal.castSequence();
+    }
+
+    /** The originator alone captures its private combat state. */
+    public Memento createMemento() {
+        if (!isAlive() || lifeStatus() != PlayerLifeStatus.ALIVE) {
+            throw new IllegalStateException("Only a normally living player can be saved");
+        }
+        return new Memento(this, position(), currentHealth(), remainingAttackCooldown, lifeGeneration);
+    }
+
+    /** Immutable, opaque backup following Refactoring.Guru's linked-memento pseudocode. */
+    public static final class Memento {
+        private final Player player;
+        private final Position position;
+        private final int health;
+        private final double attackCooldown;
+        private final long lifeGeneration;
+
+        private Memento(Player player, Position position, int health, double attackCooldown,
+                        long lifeGeneration) {
+            this.player = player;
+            this.position = position;
+            this.health = health;
+            this.attackCooldown = attackCooldown;
+            this.lifeGeneration = lifeGeneration;
+        }
+
+        public boolean restore() {
+            // Rewind is an active spell, never a resurrection or a way to restore an old life.
+            if (!player.isAlive() || player.lifeStatus() != PlayerLifeStatus.ALIVE
+                    || player.lifeGeneration != lifeGeneration) {
+                return false;
+            }
+            player.position(position);
+            player.restoreHealth(health);
+            player.remainingAttackCooldown = attackCooldown;
+            return true;
+        }
     }
 
     private static void validateDelta(double deltaSeconds) {

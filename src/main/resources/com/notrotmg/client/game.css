@@ -26,6 +26,22 @@
     -fx-background-color: #3f704d;
 }
 
+.rewind-button {
+    -fx-background-color: #60428a;
+    -fx-border-color: #bc91ed;
+    -fx-text-fill: #f5eaff;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.rewind-button:hover {
+    -fx-background-color: #7954a8;
+}
+
+.rewind-button:disabled {
+    -fx-opacity: 0.6;
+}
+
 .class-menu {
     -fx-background-color: #171615;
 }

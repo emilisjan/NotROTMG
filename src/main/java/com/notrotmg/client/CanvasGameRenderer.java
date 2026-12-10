@@ -2,6 +2,7 @@ package com.notrotmg.client;
 
 import com.notrotmg.domain.Position;
 import com.notrotmg.domain.PlayerLifeStatus;
+import com.notrotmg.domain.CharacterClass;
 import com.notrotmg.protocol.servertoclient.GameSnapshot;
 import com.notrotmg.protocol.servertoclient.EnemySnapshot;
 import com.notrotmg.protocol.servertoclient.PlayerSnapshot;
@@ -13,6 +14,10 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Draws a deliberately small, pixel-art-inspired top-down game view. */
@@ -22,12 +27,16 @@ public final class CanvasGameRenderer {
     private static final Color TILE_B = Color.web("#304536");
     private static final Color GRID = Color.web("#26382d");
     private static final Color STONE = Color.web("#71806f");
+    private static final double REWIND_EFFECT_SECONDS = 0.7;
     private final Canvas canvas;
     private final SpriteCatalog spriteCatalog;
     private double cameraX;
     private double cameraY;
     private Position playerScreenPosition;
     private Position aimTarget;
+    private GameSnapshot lastSnapshot;
+    private final Map<String, PlayerSnapshot> previousPlayers = new HashMap<>();
+    private final List<RewindBurst> rewindBursts = new ArrayList<>();
 
     public CanvasGameRenderer(Canvas canvas, SpriteCatalog spriteCatalog) {
         this.canvas = Objects.requireNonNull(canvas);
@@ -36,6 +45,29 @@ public final class CanvasGameRenderer {
     }
 
     public void render(GameSnapshot snapshot) {
+        long now = System.nanoTime();
+        for (PlayerSnapshot player : snapshot.players()) {
+            PlayerSnapshot previous = previousPlayers.get(player.id());
+            if (previous != null && player.timeReversalSequence() > previous.timeReversalSequence()) {
+                rewindBursts.add(new RewindBurst(
+                        new Position(previous.x() + previous.size() / 2.0, previous.y() + previous.size() / 2.0),
+                        new Position(player.x() + player.size() / 2.0, player.y() + player.size() / 2.0), now));
+            }
+        }
+        previousPlayers.clear();
+        snapshot.players().forEach(player -> previousPlayers.put(player.id(), player));
+        lastSnapshot = snapshot;
+        renderFrame(snapshot, now);
+    }
+
+    /** Keeps the short spell effect smooth even between network snapshots. */
+    public void animate(long now) {
+        if (lastSnapshot != null && !rewindBursts.isEmpty()) {
+            renderFrame(lastSnapshot, now);
+        }
+    }
+
+    private void renderFrame(GameSnapshot snapshot, long now) {
         GraphicsContext graphics = canvas.getGraphicsContext2D();
         updateCamera(snapshot);
         graphics.save();
@@ -53,6 +85,7 @@ public final class CanvasGameRenderer {
         for (PlayerSnapshot player : snapshot.players()) {
             drawPlayer(graphics, player, (int) canvas.getHeight());
         }
+        drawRewindBursts(graphics, now);
         graphics.restore();
         PlayerSnapshot localPlayer = snapshot.players().stream()
                 .filter(player -> Objects.equals(player.id(), snapshot.followedPlayerId()))
@@ -62,6 +95,62 @@ public final class CanvasGameRenderer {
         } else {
             drawAimTarget(graphics);
         }
+    }
+
+    private void drawRewindBursts(GraphicsContext graphics, long now) {
+        rewindBursts.removeIf(burst -> (now - burst.startedAt()) / 1e9 >= REWIND_EFFECT_SECONDS);
+        for (RewindBurst burst : rewindBursts) {
+            double progress = Math.max(0, (now - burst.startedAt()) / 1e9 / REWIND_EFFECT_SECONDS);
+            double fade = 1 - progress;
+            graphics.save();
+
+            // Fading silhouettes and sparks trace the jump back to the saved position.
+            for (int echo = 1; echo <= 7; echo++) {
+                double fraction = echo / 8.0;
+                double x = burst.from().x() + (burst.to().x() - burst.from().x()) * fraction;
+                double y = burst.from().y() + (burst.to().y() - burst.from().y()) * fraction;
+                graphics.setGlobalAlpha(fade * 0.22 * fraction);
+                graphics.drawImage(spriteCatalog.playerSprite(CharacterClass.WIZARD), x - 16, y - 16, 32, 32);
+            }
+            graphics.setGlobalAlpha(fade);
+            for (int spark = 0; spark < 24; spark++) {
+                double fraction = (spark / 24.0 + progress * 0.2) % 1;
+                double x = burst.from().x() + (burst.to().x() - burst.from().x()) * fraction;
+                double y = burst.from().y() + (burst.to().y() - burst.from().y()) * fraction;
+                graphics.setFill(spark % 2 == 0 ? Color.web("#d9b8ff") : Color.web("#9be9ff"));
+                graphics.fillRect(x - 2, y + Math.sin(spark * 2.4 + progress * 12) * 9 - 2, 4, 4);
+            }
+            drawRewindRing(graphics, burst.from(), progress, Color.web("#a38cff"));
+            drawRewindRing(graphics, burst.to(), progress, Color.web("#d4a3ff"));
+            graphics.setTextAlign(TextAlignment.CENTER);
+            graphics.setFont(Font.font("System", FontWeight.BOLD, 14));
+            graphics.setFill(Color.web("#f1dcff"));
+            graphics.fillText("REWIND", burst.to().x(),
+                    Math.max(cameraY + 18, burst.to().y() - 34 - progress * 18));
+            graphics.restore();
+        }
+    }
+
+    private void drawRewindRing(GraphicsContext graphics, Position center, double progress, Color color) {
+        double radius = 16 + progress * 56;
+        graphics.setFill(Color.color(color.getRed(), color.getGreen(), color.getBlue(), 0.2));
+        graphics.fillOval(center.x() - radius, center.y() - radius, radius * 2, radius * 2);
+        graphics.setStroke(color);
+        graphics.setLineWidth(3);
+        graphics.strokeOval(center.x() - radius, center.y() - radius, radius * 2, radius * 2);
+        graphics.setLineWidth(1);
+        graphics.strokeOval(center.x() - radius * 0.7, center.y() - radius * 0.7, radius * 1.4, radius * 1.4);
+        for (int spark = 0; spark < 20; spark++) {
+            double angle = spark * Math.PI * 2 / 20 + progress * 2;
+            double distance = radius + spark % 3 * 5;
+            double x = center.x() + Math.cos(angle) * distance;
+            double y = center.y() + Math.sin(angle) * distance;
+            graphics.setFill(spark % 3 == 0 ? Color.WHITE : color);
+            graphics.fillRect(x - 2, y - 2, 4, 4);
+        }
+    }
+
+    private record RewindBurst(Position from, Position to, long startedAt) {
     }
 
     private void drawDeathStatus(GraphicsContext graphics, PlayerSnapshot player) {

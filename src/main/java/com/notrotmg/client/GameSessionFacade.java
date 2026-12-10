@@ -7,6 +7,7 @@ import com.notrotmg.domain.Position;
 import com.notrotmg.domain.item.EquipmentSlot;
 import com.notrotmg.protocol.clienttoserver.AttackInput;
 import com.notrotmg.protocol.clienttoserver.ClientCommand;
+import com.notrotmg.protocol.clienttoserver.CastTimeReversalCommand;
 import com.notrotmg.protocol.clienttoserver.DropItemCommand;
 import com.notrotmg.protocol.clienttoserver.EquipItemCommand;
 import com.notrotmg.protocol.clienttoserver.JoinGameCommand;
@@ -172,6 +173,10 @@ public final class GameSessionFacade {
         send(new SetGodModeCommand(enabled));
     }
 
+    public void castTimeReversal() {
+        send(new CastTimeReversalCommand());
+    }
+
     private void send(ClientCommand command) {
         gameClient.send(command);
     }
@@ -191,6 +196,7 @@ public final class GameSessionFacade {
         controlsTimer = new AnimationTimer() {
             @Override
             public void handle(long now) {
+                renderer.animate(now);
                 if (stage.isFocused()) {
                     controls.update();
                     if (playerCanAct) {

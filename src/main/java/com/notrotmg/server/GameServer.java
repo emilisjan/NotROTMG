@@ -7,6 +7,7 @@ import com.notrotmg.domain.enemy.EnemyType;
 import com.notrotmg.protocol.GameProtocol;
 import com.notrotmg.protocol.clienttoserver.AttackInput;
 import com.notrotmg.protocol.clienttoserver.ClientCommand;
+import com.notrotmg.protocol.clienttoserver.CastTimeReversalCommand;
 import com.notrotmg.protocol.clienttoserver.DropItemCommand;
 import com.notrotmg.protocol.clienttoserver.EquipItemCommand;
 import com.notrotmg.protocol.clienttoserver.JoinGameCommand;
@@ -88,6 +89,10 @@ public final class GameServer implements AutoCloseable {
                 })
                 .register(SetGodModeCommand.class, (playerId, command) -> {
                     world.setGodMode(playerId, command.enabled());
+                    return Optional.empty();
+                })
+                .register(CastTimeReversalCommand.class, (playerId, command) -> {
+                    world.castTimeReversal(playerId);
                     return Optional.empty();
                 })
                 .register(EquipItemCommand.class, (playerId, command) -> {

@@ -33,7 +33,7 @@ public final class WizardItemFactory implements CharacterItemFactory {
 
     @Override
     public Spell createAbility() {
-        return new Spell("Fireball", 24, 20);
+        return new Spell("Time Reversal", 0, 0, Spell.Effect.TIME_REVERSAL);
     }
 
     @Override

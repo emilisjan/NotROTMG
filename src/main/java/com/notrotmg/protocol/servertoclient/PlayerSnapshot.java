@@ -16,6 +16,9 @@ public record PlayerSnapshot(
         PlayerLifeStatus lifeStatus,
         double respawnSecondsRemaining,
         double protectionSecondsRemaining,
-        boolean godMode
+        boolean godMode,
+        boolean timeReversalEquipped,
+        double timeReversalReadyInSeconds,
+        long timeReversalSequence
 ) {
 }

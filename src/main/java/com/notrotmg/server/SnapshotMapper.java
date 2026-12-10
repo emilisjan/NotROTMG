@@ -79,7 +79,10 @@ public final class SnapshotMapper {
                 player.lifeStatus(),
                 player.respawnSecondsRemaining(),
                 player.protectionSecondsRemaining(),
-                player.godMode()
+                player.godMode(),
+                player.timeReversalEquipped(),
+                player.timeReversalReadyInSeconds(),
+                player.timeReversalSequence()
         );
     }
 

@@ -93,6 +93,11 @@ public final class Inventory {
                 : Optional.empty();
     }
 
+    public Optional<Spell> equippedAbility() {
+        Equipment equipment = equippedItems.get(EquipmentSlot.ABILITY);
+        return equipment instanceof Spell spell ? Optional.of(spell) : Optional.empty();
+    }
+
     private ItemSlot slotAt(int index) {
         if (index < 0 || index >= itemSlots.size()) {
             throw new IndexOutOfBoundsException("Inventory slot index: " + index);

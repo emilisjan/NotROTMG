@@ -2,6 +2,7 @@ package com.notrotmg.client;
 
 import com.notrotmg.domain.CharacterClass;
 import com.notrotmg.domain.GameRules;
+import com.notrotmg.domain.PlayerLifeStatus;
 import com.notrotmg.domain.Position;
 import com.notrotmg.protocol.GameProtocol;
 import com.notrotmg.protocol.servertoclient.GameSnapshot;
@@ -32,6 +33,7 @@ public final class GameClientApplication extends Application implements GameClie
     private final Canvas canvas = new Canvas(GameRules.VIEWPORT_WIDTH, GameRules.VIEWPORT_HEIGHT);
     private final Label statusLabel = new Label("Disconnected");
     private final Button godModeButton = new Button("God mode: OFF");
+    private final Button rewindButton = new Button("Time Reversal [Q]");
     private boolean godModeEnabled;
     private GameSessionFacade session;
 
@@ -51,6 +53,14 @@ public final class GameClientApplication extends Application implements GameClie
         godModeButton.getStyleClass().add("god-mode-button");
         godModeButton.setTooltip(new Tooltip("Debug: protect this player from damage."));
         godModeButton.setOnAction(event -> session.setGodMode(!godModeEnabled));
+        rewindButton.setVisible(false);
+        rewindButton.setManaged(false);
+        rewindButton.setDisable(true);
+        rewindButton.setFocusTraversable(false);
+        rewindButton.getStyleClass().add("rewind-button");
+        rewindButton.setTooltip(new Tooltip(
+                "Return to your position and health from 6 seconds ago. Cooldown: 15 seconds."));
+        rewindButton.setOnAction(event -> session.castTimeReversal());
         HBox toolbar = new HBox(16, instructions, godModeButton);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
@@ -62,9 +72,11 @@ public final class GameClientApplication extends Application implements GameClie
         root.getStyleClass().add("game-root");
         root.setTop(toolbar);
         root.setRight(session.inventoryView());
-        root.setBottom(statusLabel);
+        HBox statusBar = new HBox(16, statusLabel, rewindButton);
+        statusBar.setAlignment(Pos.CENTER_LEFT);
+        root.setBottom(statusBar);
         BorderPane.setMargin(toolbar, new Insets(8));
-        BorderPane.setMargin(statusLabel, new Insets(8));
+        BorderPane.setMargin(statusBar, new Insets(8));
         BorderPane.setMargin(session.inventoryView(), new Insets(0, 0, 0, 8));
         statusLabel.getStyleClass().add("status-label");
 
@@ -90,6 +102,9 @@ public final class GameClientApplication extends Application implements GameClie
                 } else if (event.isControlDown() && event.getCode() == KeyCode.E) {
                     Position target = keyboard.aimTarget(session.playerScreenPosition());
                     session.spawnEnemy(target.x(), target.y());
+                    event.consume();
+                } else if (!event.isControlDown() && event.getCode() == KeyCode.Q) {
+                    session.castTimeReversal();
                     event.consume();
                 }
             });
@@ -152,7 +167,20 @@ public final class GameClientApplication extends Application implements GameClie
                         godModeButton.setText("God mode: " + (godModeEnabled ? "ON" : "OFF"));
                         godModeButton.pseudoClassStateChanged(PseudoClass.getPseudoClass("active"), godModeEnabled);
                         godModeButton.setDisable(player.currentHealth() == 0);
-                    }, () -> godModeButton.setDisable(true));
+                        boolean wizard = player.characterClass() == CharacterClass.WIZARD;
+                        rewindButton.setVisible(wizard);
+                        rewindButton.setManaged(wizard);
+                        boolean equipped = player.timeReversalEquipped();
+                        double remaining = player.timeReversalReadyInSeconds();
+                        rewindButton.setText(!equipped ? "Equip Time Reversal [Q]"
+                                : remaining > 0 ? "Time Reversal [Q] - " + (int) Math.ceil(remaining) + "s"
+                                : "Time Reversal [Q] - Ready");
+                        rewindButton.setDisable(!equipped || remaining > 0 || player.currentHealth() == 0
+                                || player.lifeStatus() != PlayerLifeStatus.ALIVE);
+                    }, () -> {
+                        godModeButton.setDisable(true);
+                        rewindButton.setDisable(true);
+                    });
         }
     }
 
@@ -161,6 +189,7 @@ public final class GameClientApplication extends Application implements GameClie
         Platform.runLater(() -> {
             statusLabel.setText("Disconnected (" + statusCode + ")");
             godModeButton.setDisable(true);
+            rewindButton.setDisable(true);
         });
     }
 
